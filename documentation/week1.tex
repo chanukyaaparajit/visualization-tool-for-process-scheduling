@@ -1,0 +1,338 @@
+\documentclass[12pt]{article}
+\usepackage{graphicx, geometry, hyperref} % Required for inserting images
+\usepackage{physics,caption, amsmath, amsfonts, tikz, minted}
+\usepackage{scalerel, cases, multirow, multicol}
+\usepackage{tabularx}
+\graphicspath{{images/}}
+\hypersetup{colorlinks=true,citecolor=black,linkcolor=black,urlcolor=black}
+\geometry{
+a4paper,
+total={170mm,257mm},
+left=20mm,
+top=20mm,
+}
+% \usepackage[table]{xcolor}
+% \usepackage{eulervm}
+% \usepackage{booktabs}
+
+
+%-------------new commands----------------------
+\newcommand{\bc}[1]{{\color{blue}{#1}}}
+\newcommand{\red}[1]{{\color{red}{#1}}}
+\begin{document}
+
+\begin{center}
+    \Large \bfseries{Weekly Report}
+\end{center}
+
+\begin{center}
+    \Large \bfseries{CS3500: Operating Systems}
+\end{center}
+
+
+\begin{center}
+    \Large \bfseries{Visualisation Tool for Process Scheduling}
+\end{center}
+\begin{center}
+    \vspace{1.2cm}
+    \includegraphics[width=5cm]{logos and images/IIT_Madras_Logo.svg.png}
+
+    \textbf{Computer Science and Engineering}
+    \vspace{0.3cm}
+
+    \textbf{Indian Institute of Technology  Madras}
+    \vspace{0.3cm}
+
+    \textbf{Jul - Nov 2024}
+    \vspace{1.2cm}
+
+    \noindent \textbf{Under the supervision}
+    \vspace{0.2cm}
+
+    \noindent \textbf{of}
+    \vspace{0.2cm}
+
+    \noindent\textbf{Prof. Janakiram D}
+     \vspace{0.2cm}
+
+    \noindent \textbf{submitted by}
+    \vspace{0.3cm}
+
+    \noindent \textbf{Team 8}
+    \begin{multicols}{2}
+        \begin{itemize}
+            \item Anjali Samudrala (CS22B046)
+            \item Chaitanya Sai Teja G (CS22B036)
+            \item Jwala Likitha Reddy M (CS22B078)
+            \item Karthikeya P (CS22B026)
+            \item Naveen Koushik Reddy E (CS22B006)
+            \item Navya Sree B (CS22B045)
+            \item Rushi Babu G (CS22B040)
+            \item Sravya Rangu (CS22B044)
+            \item Yashwanth Sai P (CS22B002)
+            \item Yaswanth Sai V (CS22B043)
+        \end{itemize}
+    \end{multicols}
+    \vspace{0.5cm}
+
+\end{center}
+\clearpage
+
+\section{Frontend Team}
+\subsection{Tasks}
+\begin{itemize}
+    \item The tasks for this week is to identify the components that are required for the frontend. This includes the following.
+    \begin{itemize}
+        \item Coming up with a frontend design and layout.
+        \item Ideation on what all different plots can be displayed.
+        \item Informing the backend team about the requirements of various informations.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Progress}
+\subsubsection{Frontend Design and Basic implementation}
+\begin{itemize}
+    \item
+        \begin{minted}[bgcolor=lightgray]{python}
+from flask import Flask
+from flask_socketio import SocketIO
+import psutil
+import threading
+import time
+app = Flask(__name__)
+socketio = SocketIO(app, cors_allowed_origins="*")
+def fetch_process_data():
+    # Fetches PIDs running on Core 0 and emits them to the frontend.
+    while True:
+        # Initialize a list to store the PIDs running on Core 0
+        pids_on_core_0 = []
+        # Iterate over all processes to get their core and PID info
+        for proc in psutil.process_iter(['pid']):
+            try:
+                # Check if the process is running on core 0
+                if proc.cpu_num() == 0:  # Use proc.cpu_num() here
+                    pids_on_core_0.append(proc.pid)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        # Emit data to the frontend using Socket.IO
+        socketio.emit('process_data', {'pids': pids_on_core_0})
+        time.sleep(2)  # Adjust interval as needed
+@app.route('/')
+def index():
+    return "Backend is running!"
+# Start the background thread to fetch data and emit to the frontend
+threading.Thread(target=fetch_process_data).start()
+if __name__ == '__main__':
+    socketio.run(app, debug=True)
+        \end{minted}
+    \item This Flask app uses Flask-SocketIO to emit the PIDs of processes running on CPU core 0 to the frontend every 2 seconds. 
+    \item It continuously monitors processes in a background thread and sends updates in real time via WebSockets.
+    \hfill
+        \begin{minted}[bgcolor=lightgray]{react}
+import React, { useEffect, useState } from 'react';
+import io from 'socket.io-client';
+import './App.css';
+
+const socket = io('http://localhost:5000'); // Adjust the port if needed
+
+function App() {
+  const [pids, setPids] = useState([]);
+
+  useEffect(() => {
+    // Connect to Socket.IO and listen for 'process_data' events
+    socket.on('process_data', (data) => {
+      setPids(data.pids);
+    });
+
+    // Clean up on component unmount
+    return () => {
+      socket.off('process_data');
+    };
+  }, []);
+   return (
+    <div className="App">
+      <h1>Running PIDs on Core 0</h1>
+      <ul>
+        {pids.map(pid => (
+          <li key={pid}>PID: {pid}</li>
+        ))}
+      </ul>
+    </div>
+  );
+  }
+  \end{minted}
+    \item This React component connects to a Flask-SocketIO server, listening for 'processdata' events that provide a list of PIDs of processes running on CPU core 0. 
+    \item It displays these PIDs in real time within an HTML list, updating whenever new data is received from the backend.
+\end{itemize}
+\subsubsection{Ideas for Plots and information from backend}
+\begin{itemize}
+    \item {\bf Processes Running on the System:}
+    \begin{itemize}
+        \item We will display all the process that are in the CPU from the current time $t$ to $t - \delta$ where $\delta$ is the time interval.
+        \item This plot will be updated in real-time to show the current processes running on the system.
+        \item The plot will be flowing backwards and at anypoint if you draw a line perpendicular to the time-axis, you will get the processes running at that time.
+        \item For this the start time of the processes and approximate end time of the processes will be required.
+    \end{itemize}
+    \item {\bf Gantt Chart of various Processes}
+    \begin{itemize}
+        \item The Gantt chart can be used to visualize the execution of processes over time. Each process can be represented as a bar, with the length of the bar indicating the duration of the process.
+        \item The Gantt chart can show the start and end times of each process, as well as the CPU on which the process is running.
+        \item The bar for each process also has a color code to indicate the state of the process (e.g., running, waiting, etc.).
+        \item The chart can be updated in real time to reflect changes in process execution.
+        \item Initially since there can be many processes, we wish to create a Gantt chart for a few processes that take have a maximum core usage and the user can request the bar graph of the process that he requires.
+    \end{itemize}
+    \item {\bf Status wise distribution of processes}
+    \begin{itemize}
+        \item We will display what all processes are running, sleeping, waiting, etc.
+        \item Each process can be indicated as a Bar which can be used to represent the CPU usage of the process.
+        \item Then this plot can be periodically updated to show the current status of the processes and movement of the processes from one state to another.
+        \item This will help us to analyse how the states of the processes are changing over time and what is the impact of the CPU usage on the state changes.
+        \item For this we need the CPU usage and the state of the processes.
+    \end{itemize}
+    \item {\bf CPU Utilization}
+    \begin{itemize}
+        \item The CPU utilization is a sub-plot that can be used to see the dependency of the system on each core.
+        \item The plot can be updated in real-time to show the current CPU utilization.
+        \item The plot can show the CPU utilization of each core, as well as the overall CPU utilization.
+        \item The plot can also display the average CPU utilization over a specified time period.
+        \item The plot can be used to identify cores that are underutilized or overloaded.
+    \end{itemize}
+\end{itemize}
+
+\section{Backend Team}
+\subsection{Extracting Process Information}
+\subsubsection{Command: \mintinline{bash}{ps -eo pid,lstart,comm}}
+
+\textbf{Purpose}: \
+This command displays the details of all currently running processes with the following information:
+
+\begin{itemize}
+    \item \mintinline{bash}{pid}: The Process ID, which uniquely identifies each process.
+    \item \mintinline{bash}{lstart}: The start time of the process.
+    \item \mintinline{bash}{comm}: The command or program name that initiated the process.
+\end{itemize}
+
+This command is useful for tracking when a process was started and understanding its origin.
+
+\subsubsection{Command: \mintinline{bash}{ps -eo pid,etime,comm}}
+
+\textbf{Purpose}: \
+This command displays the following details for all running processes:
+
+\begin{itemize}
+    \item \mintinline{bash}{etime}: The elapsed time since the process started, which tells us how long the process has been running.
+\end{itemize}
+
+This information is useful for understanding how long a process has been active since it started.
+
+\subsubsection{Command: \mintinline{bash}{cat /proc/[pid]/stat}}
+
+\textbf{Purpose}: \
+This command is useful for retrieving detailed information about a specific process. It provides the following data:
+
+\begin{itemize}
+    \item \textbf{State}: The current state of the process (e.g., running, sleeping, etc.).
+    \item \textbf{Utime}: The total time the process has been running in user mode. This value represents the amount of CPU time consumed by the process in user mode.
+    \item \textbf{Stime}: The total time the process has been running in kernel mode. This value represents the CPU time spent by the process in kernel space.
+\end{itemize}
+
+This command is valuable for getting low-level process statistics and understanding the process's CPU usage in both user and kernel modes.
+
+\subsubsection{Command: \mintinline{bash}{ps aux}}
+
+\textbf{Purpose}: \
+This command provides more detailed information about all running processes, including:
+
+\begin{itemize}
+    \item \textbf{State}: The current state of the process.
+    \item \textbf{Start time}: The start time of the process.
+    \item \textbf{Total CPU time}: The total CPU time the process has consumed.
+\end{itemize}
+
+This command is useful for monitoring various aspects of processes and understanding their current state and resource usage.
+
+\subsubsection{Command: \mintinline{bash}{pidstat}}
+
+\textbf{Purpose}: \
+The \mintinline{bash}{pidstat} command is used to gather detailed statistics for individual processes. It can provide more granular information about resource utilization, including CPU usage, memory usage, and more, for each process.
+
+This tool is helpful for detailed performance analysis and understanding how specific processes affect system resources.
+
+\subsubsection{Command: \mintinline{bash}{ps -p pid}}
+\textbf{Purpose}: \
+To know whether the process ended or not.
+ \begin{itemize}
+    \item If it shows some data, it is still running.
+    \item If no data is shown, the process ended.
+ \end{itemize}
+Consider a specific time duration. During this time, we generate a list of all processes currently running. After this duration has passed, we check the list of running processes again. If we find that any process from the initial list is no longer running, it indicates that this process has completed or ended.
+
+\subsection{Linking Backend and Frontend}
+The objective is to create a backend server that fetches real-time system process statistics using the \mintinline{bash}{pidstat} command and streams the data to a frontend via WebSockets. The application uses Flask as the web framework and Flask-SocketIO to establish real-time communication between the backend and frontend.
+
+\subsubsection{Tools and Libraries Used}
+
+\begin{itemize}
+    \item \textbf{Flask}: A lightweight web framework for Python that simplifies the development of web applications.
+    \item \textbf{Flask-SocketIO}: An extension for Flask that enables real-time communication between the server and the client using WebSockets.
+    \item \textbf{subprocess}: A Python module used to run external commands. In this case, it is used to execute the \mintinline{bash}{pidstat} command, which collects CPU statistics for processes running on the system.
+    \item \textbf{re (Regular Expressions)}: A Python module for matching patterns in strings. It is used to parse the output of the \mintinline{bash}{pidstat} command.
+    \item \textbf{threading}: A Python module used to create background threads. In this project, it allows the data-fetching process to run concurrently with the main server.
+\end{itemize}
+
+\subsubsection{Architecture}
+
+\begin{itemize}
+\item {\bf Backend (Flask Server with SocketIO) :}
+\begin{itemize}
+    \item The backend is responsible for fetching real-time process statistics using the \mintinline{bash}{pidstat} command, parsing the output, and sending the data to the frontend using WebSockets.
+\end{itemize}
+
+\item{\bf Real-Time Data Fetching :}
+\begin{itemize}
+    \item The \mintinline{bash}{pidstat} command is used to gather CPU statistics for processes every second. The output contains several fields, including process ID (PID), user and system CPU usage, and the process command.
+    \item A background thread is created to run the \mintinline{bash}{pidstat} command continuously, fetching data at specified intervals (e.g., every 2 seconds).
+    \item The data is parsed using a regular expression, and relevant statistics are extracted and formatted into a dictionary.
+\end{itemize}
+
+\item{\bf Real-Time Communication :}
+\begin{itemize}
+    \item \texttt{Flask-SocketIO} is used to emit the parsed data to the frontend in real time. This allows the frontend to display the latest statistics as they are gathered by the backend.
+    \item The data is emitted as a WebSocket event (\texttt{'pidstat\_data'}), making it available for frontend visualization.
+\end{itemize}
+\end{itemize}
+\subsection{Process Migration}
+\subsubsection{Enabling tracking to log the process migration}
+\begin{itemize}
+    \item Navigate to the tracing directory. 
+    
+    \mintinline{bash}{cd /sys/kernel/debug/tracing}
+    \item Enable "sched\_migrate\_task" that allows to track and log the migration of tasks.
+
+    \mintinline{bash}{echo 1 | sudo tee events/sched/sched_migrate_task/enable}
+    \item Start tracing the events. 
+    
+    \mintinline{bash}{echo 1 | sudo tee tracing_on}
+    \item Wait for some time and let tracer log some migrations.
+    \item Stop the tracing. 
+    
+    \mintinline{bash}{echo 0 | sudo tee tracing_on}
+    \item Check the trace file. 
+    
+    \mintinline{bash}{cat trace}
+\end{itemize}
+\subsubsection{Logged Data}
+\begin{itemize}
+    \item An example of the logged data is shown below.
+    \item \textit{Chrome\_ChildIOT-33594   [003] d..2. 27300.882725: sched\_migrate\_task : comm=Compositor pid=32759 prio=120 orig\_cpu=0 dest\_cpu=3}
+    \item In the above log entry, Chrome with PID 33594 initiated the migration of the Compositor process with PID 32759 from CPU 0 to CPU 3.
+    \item $prio =120$ is the priority of the process. Lower prio means higher priority.
+    \item $27300.882725$ is the timestamp of the event. (migration).
+\end{itemize}
+\subsection{Completely Fair Scheduler(CFS) Understanding}
+\begin{itemize}
+    \item As we are implementing this project on Linux OS, an understanding of its scheduler is beneficial.
+    \item It assigns priority to a process based on its niceness value which in turn is based on the \mintinline{bash}{vruntime} of the process.
+    \item The process with the least vruntime is given the highest priority. \mintinline{bash}{vruntime} (virtual runtime) tracks the time a process has spent on the CPU, adjusted for its priority.
+\end{itemize}
+\end{document}
